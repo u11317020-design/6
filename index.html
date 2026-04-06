@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>動物辨識挑戰賽 (QR版)</title>
+    <script src="https://unpkg.com/html5-qrcode"></script>
+    <style>
+        body {
+            font-family: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;
+            background-color: #eef2f3;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+        }
+        #game-box {
+            background: #fff;
+            width: 90%;
+            max-width: 450px;
+            padding: 25px;
+            border-radius: 20px;
+            box-shadow: 0 15px 35px rgba(0,0,0,0.1);
+            text-align: center;
+        }
+        .stats {
+            display: flex;
+            justify-content: space-around;
+            margin-bottom: 20px;
+            font-weight: bold;
+            color: #555;
+        }
+        #animal-img {
+            width: 200px;
+            height: 200px;
+            border-radius: 15px;
+            box-shadow: 0 4px 8px rgba(0,0,0,0.1);
+            margin-bottom: 15px;
+            background-color: #ddd;
+        }
+        .control-panel {
+            margin-bottom: 20px;
+        }
+        button {
+            background-color: #3498db;
+            color: white;
+            border: none;
+            padding: 12px 25px;
+            border-radius: 30px;
+            font-size: 1rem;
+            cursor: pointer;
+            transition: 0.3s;
+        }
+        button:hover { background-color: #2980b9; }
+        button:active { transform: scale(0.95); }
+
+        #reader {
+            width: 100%;
+            border-radius: 10px;
+            overflow: hidden;
+            border: 2px dashed #ccc;
+        }
+        #feedback {
+            margin-top: 15px;
+            padding: 10px;
+            font-weight: bold;
+            border-radius: 8px;
+            min-height: 40px;
+        }
+        .msg-correct { background-color: #d4edda; color: #155724; }
+        .msg-wrong { background-color: #f8d7da; color: #721c24; }
+    </style>
+</head>
+<body>
+
+<div id="game-box">
+    <div class="stats">
+        <div>題次：<span id="q-num">1</span>/10</div>
+        <div>得分：<span id="total-score">0</span></div>
+    </div>
+
+    <div id="display-area">
+        <img id="animal-img" src="" alt="題目圖片">
+        <div class="control-panel">
+            <button onclick="playAudio()">🔊 聽聽看</button>
+        </div>
+    </div>
+
+    <div id="reader"></div>
+    <div id="feedback">準備掃描 QR Code (編碼 1-4)</div>
+</div>
+
+<script>
+    // 1. 定義動物資料編碼
+    const animals = [
+        { id: "1", name: "狗" },
+        { id: "2", name: "貓" },
+        { id: "3", name: "牛" },
+        { id: "4", name: "羊" }
+    ];
+
+    let quizSet = [];
+    let currentIndex = 0;
+    let score = 0;
+    let scanner;
+    let canScan = true;
+
+    // 初始化：隨機選 10 題
+    function init() {
+        quizSet = [];
+        for (let i = 0; i < 10; i++) {
+            quizSet.push(animals[Math.floor(Math.random() * animals.length)]);
+        }
+        updateScreen();
+        startCamera();
+    }
+
+    // 更新畫面與圖片
+    function updateScreen() {
+        if (currentIndex >= 10) {
+            endGame();
+            return;
+        }
+        
+        const currentAnimal = quizSet[currentIndex];
+        document.getElementById('q-num').innerText = currentIndex + 1;
+        document.getElementById('total-score').innerText = score;
+        
+        // 核心修改：使用你提供的 placeholder URL
+        const imgUrl = 'https://placehold.co/200x200?text=' + encodeURIComponent(currentAnimal.name);
+        document.getElementById('animal-img').src = imgUrl;
+        
+        const feedback = document.getElementById('feedback');
+        feedback.innerText = "請掃描正確的編碼！";
+        feedback.className = "";
+        canScan = true;
+    }
+
+    // 播放音效 (路徑：assets/audio/[編碼].mp3)
+    function playAudio() {
+        const audioId = quizSet[currentIndex].id;
+        const sound = new Audio(`assets/audio/${audioId}.mp3`);
+        sound.play().catch(() => alert("找不到音效檔：assets/audio/" + audioId + ".mp3"));
+    }
+
+    // 啟動掃描器
+    function startCamera() {
+        scanner = new Html5Qrcode("reader");
+        scanner.start(
+            { facingMode: "environment" },
+            { fps: 10, qrbox: 250 },
+            (decodedText) => {
+                if (canScan) checkAnswer(decodedText.trim());
+            }
+        ).catch(err => {
+            document.getElementById('feedback').innerText = "相機錯誤：" + err;
+        });
+    }
+
+    // 檢查答案
+    function checkAnswer(val) {
+        canScan = false; // 暫停掃描，防止重複觸發
+        const correctId = quizSet[currentIndex].id;
+        const feedback = document.getElementById('feedback');
+
+        if (val === correctId) {
+            score += 10;
+            feedback.innerText = "答對了！就是" + quizSet[currentIndex].name + " ✨";
+            feedback.className = "msg-correct";
+        } else {
+            feedback.innerText = "答錯囉！那是編碼 " + val;
+            feedback.className = "msg-wrong";
+        }
+
+        // 2秒後自動下一題
+        setTimeout(() => {
+            currentIndex++;
+            updateScreen();
+        }, 2000);
+    }
+
+    function endGame() {
+        scanner.stop();
+        document.getElementById('game-box').innerHTML = `
+            <h2>測驗結束！</h2>
+            <p style="font-size:1.5rem">最終得分：${score}</p>
+            <button onclick="location.reload()">重新挑戰</button>
+        `;
+    }
+
+    window.onload = init;
+</script>
+
+</body>
+</html>
